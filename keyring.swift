@@ -10,7 +10,7 @@ func die(_ msg: String) -> Never {
 }
 
 func jsonStr(_ s: String) -> String {
-    let data = try! JSONSerialization.data(withJSONObject: s)
+    let data = try! JSONSerialization.data(withJSONObject: s, options: .fragmentsAllowed)
     return String(data: data, encoding: .utf8)!
 }
 
@@ -78,15 +78,16 @@ func promptUnlock() {
 
 // MARK: - Keychain operations (return OSStatus so callers can detect auth errors)
 
-func findPw(service: String, account: String) -> (String?, OSStatus) {
+// A nil account matches any account for the service.
+func findPw(service: String, account: String?) -> (String?, OSStatus) {
     var out: AnyObject?
-    let q: [String: Any] = [
+    var q: [String: Any] = [
         kSecClass       as String: kSecClassGenericPassword,
         kSecAttrService as String: service,
-        kSecAttrAccount as String: account,
         kSecReturnData  as String: true,
         kSecMatchLimit  as String: kSecMatchLimitOne,
     ]
+    if let account = account { q[kSecAttrAccount as String] = account }
     let st = SecItemCopyMatching(q as CFDictionary, &out)
     guard st == errSecSuccess,
           let data = out as? Data,
@@ -209,7 +210,7 @@ let acct = username ?? ""
 
 switch op {
 case "get":
-    let lookupAcct = getMode == "creds" ? "" : acct
+    let lookupAcct: String? = getMode == "creds" ? nil : acct
     var (pw, st) = findPw(service: svc, account: lookupAcct)
     if pw == nil && needsAuth(st) {
         promptUnlock()
